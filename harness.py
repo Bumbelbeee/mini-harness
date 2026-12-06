@@ -13,11 +13,20 @@ def read_file(pfad):
 
         return content
 
+def list_directory(path="."):
+    """
+    Returns the ls command
+    """
+    return os.listdir(".")
+
+
+
 MODEL = "qwen3.5:9b"
 available_functions = {
   'read_file': read_file,
+  'list_directory' : list_directory,
 }
-tools=[read_file]
+tools=[read_file, list_directory]
 
 def main():
     messages=[]
