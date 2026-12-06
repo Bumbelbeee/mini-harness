@@ -42,8 +42,14 @@ def list_directory(path="."):
     allowed, path = is_path_allowed(path)
     if not allowed:
         return path
-    
-    return os.listdir(path=path)
+    dirlist = os.listdir(path=path)
+    newlist = []
+    for item in dirlist:
+        if os.path.isdir(os.path.join(path, item)):
+            newlist.append(item + "/")
+        else:
+            newlist.append(item)
+    return newlist
 
 
 tools=[read_file, list_directory]
@@ -54,6 +60,7 @@ available_functions = {
 
 def main():
     messages=[]
+    print(list_directory("venv"))
     while True:
         question = input("Du: ")
         messages.append({
@@ -91,7 +98,7 @@ def main():
 
                         messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
                     else:
-                        messages.append({'role': 'system', 'content' : "Unknown Function"})
+                        messages.append({'role': 'tool', 'content' : "Unknown Function"})
             else:
                 break
 
@@ -103,3 +110,4 @@ if __name__ == "__main__":
 # Das Modell bekommt die Tool beschreibungen mitübergeben und entscheidet dann selbst welches es will das schickt es dann in der response und dann muss das programm die toolcalls auswerten udn wieder zum modell schicken
 # Ich hänge auch das thinking an dadurch wird der context deutlich schneller voll
 # Man muss die Ki immer auch begrenzen das sie nur gewollte sachen macht
+# A detailed error is important that the ai can correct it self
