@@ -2,31 +2,55 @@ from ollama import chat
 from ollama import ChatResponse
 import os
 
+# Constants
+MODEL = "qwen3.5:9b"
+DIRECTORY = os.getcwd()
 
-def read_file(pfad):
+def is_path_allowed(path):
+    """
+    Helper Function to check if the given path is allowed
+    """
+    path = os.path.abspath(path) 
+
+    if os.path.commonpath([DIRECTORY, path]) == DIRECTORY:
+        return True, path
+
+    return False, f"Invalid Path you are only allowed to work in {DIRECTORY}"
+
+def read_file(path):
     """
     Read the file based on a given Path
+    Args: path = specifies the path
     """
+    # Checks if the Path is allowed
+    allowed, path = is_path_allowed(path)
+    if not allowed:
+        return path
     
-    with open(pfad, encoding="utf-8", mode="r") as f:
+    with open(path, encoding="utf-8", mode="r") as f:
         content = f.read()
 
         return content
+    
 
 def list_directory(path="."):
     """
-    Returns the ls command
+    returns the data of an given directory
+    Args: path = specifies the directory
     """
-    return os.listdir(".")
+    # Checks if the Path is allowed
+    allowed, path = is_path_allowed(path)
+    if not allowed:
+        return path
+    
+    return os.listdir(path=path)
 
 
-
-MODEL = "qwen3.5:9b"
-available_functions = {
-  'read_file': read_file,
-  'list_directory' : list_directory,
-}
 tools=[read_file, list_directory]
+available_functions = {
+  tool.__name__ : tool for tool in tools
+}
+
 
 def main():
     messages=[]
@@ -66,6 +90,8 @@ def main():
                         print(f"Result: {result}")
 
                         messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
+                    else:
+                        messages.append({'role': 'system', 'content' : "Unknown Function"})
             else:
                 break
 
@@ -76,3 +102,4 @@ if __name__ == "__main__":
 # Ich muss die alte Nachricht mit an die neue anfrage Hängen damit das Model den Kontext Kennt
 # Das Modell bekommt die Tool beschreibungen mitübergeben und entscheidet dann selbst welches es will das schickt es dann in der response und dann muss das programm die toolcalls auswerten udn wieder zum modell schicken
 # Ich hänge auch das thinking an dadurch wird der context deutlich schneller voll
+# Man muss die Ki immer auch begrenzen das sie nur gewollte sachen macht
