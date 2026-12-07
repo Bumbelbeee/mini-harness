@@ -7,6 +7,7 @@ import sys
 # Constants
 MODEL = "qwen3.5:9b"
 DIRECTORY = r"C:\SecondBrain"
+visited = set()
 
 def is_path_allowed(path):
     """
@@ -31,10 +32,13 @@ def read_file(path):
     allowed, path = is_path_allowed(path)
     if not allowed:
         return path
-
+    if path in visited:
+        return "The file was already read and is in the context"
+    
+    
     with open(path, encoding="utf-8", mode="r") as f:
         content = f.read()
-
+        visited.add(path)
         return content
     
 
@@ -81,6 +85,11 @@ available_functions = {
 def main():
 
     messages=[]
+    # System prompt
+    messages.append({
+        'role' : 'system',
+        'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
+    })
     while True:
         question = input("Du: ")
         if question == "exit":
@@ -114,7 +123,10 @@ def main():
                     # execute tool call
                     if call.function.name in available_functions:
                         print(f"Calling {call.function.name} with arguments {call.function.arguments}")
-                        result = available_functions[call.function.name](**call.function.arguments)
+                        try: 
+                            result = available_functions[call.function.name](**call.function.arguments)
+                        except Exception as e:
+                            result = str(e)
                         print(f"Result: {result}")
 
                         messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
