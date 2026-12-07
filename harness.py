@@ -1,15 +1,20 @@
 from ollama import chat
 from ollama import ChatResponse
 import os
+import subprocess
+import sys
 
 # Constants
 MODEL = "qwen3.5:9b"
-DIRECTORY = os.getcwd()
+DIRECTORY = r"C:\SecondBrain"
 
 def is_path_allowed(path):
     """
     Helper Function to check if the given path is allowed
     """
+    # Add relative paths to the directory
+    path = os.path.join(DIRECTORY, path)
+    # Resolves ..
     path = os.path.abspath(path) 
 
     if os.path.commonpath([DIRECTORY, path]) == DIRECTORY:
@@ -38,6 +43,7 @@ def list_directory(path="."):
     returns the data of an given directory
     folders end with /
     Args: path = specifies the directory
+        if not specified returns the root
     """
     # Checks if the Path is allowed
     allowed, path = is_path_allowed(path)
@@ -52,14 +58,28 @@ def list_directory(path="."):
             newlist.append(item)
     return newlist
 
+def search_in_vault(word):
+    """
+    compares the word with the Theme, Titel, Tags and the whole Text and looks for similarities
+    Args: word = word to look for
+    """
+    path = os.path.join(DIRECTORY, r"_tools\verwandte.py")
+    process = subprocess.run([sys.executable, path, word], capture_output=True, text=True)
+    if not process.stdout:
+        return f"The search gave an Error: {process.stderr}"
+    return process.stdout
 
-tools=[read_file, list_directory]
+tools=[read_file, 
+       list_directory, 
+       search_in_vault,
+       ]
 available_functions = {
   tool.__name__ : tool for tool in tools
 }
 
 
 def main():
+
     messages=[]
     while True:
         question = input("Du: ")
