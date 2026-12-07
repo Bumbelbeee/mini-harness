@@ -19,14 +19,14 @@ def is_path_allowed(path):
 
 def read_file(path):
     """
-    Read the file based on a given Path
+    Read a txt file based on a given Path
     Args: path = specifies the path
     """
     # Checks if the Path is allowed
     allowed, path = is_path_allowed(path)
     if not allowed:
         return path
-    
+
     with open(path, encoding="utf-8", mode="r") as f:
         content = f.read()
 
@@ -36,6 +36,7 @@ def read_file(path):
 def list_directory(path="."):
     """
     returns the data of an given directory
+    folders end with /
     Args: path = specifies the directory
     """
     # Checks if the Path is allowed
@@ -60,16 +61,16 @@ available_functions = {
 
 def main():
     messages=[]
-    print(list_directory("venv"))
     while True:
         question = input("Du: ")
+        if question == "exit":
+            break
+        
         messages.append({
                     'role' : 'user',
                     'content' : question,
                 })
-        if question == "exit":
-            break
-        while True:
+        for _ in range(10):
             
             # Sending the Request to the Model
             response = chat(
@@ -98,10 +99,11 @@ def main():
 
                         messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
                     else:
-                        messages.append({'role': 'tool', 'content' : "Unknown Function"})
+                        messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(available_functions.keys())})
             else:
                 break
-
+        else:
+            print("Stopped after 10 Steps")
 if __name__ == "__main__":
     main()
 
