@@ -1,5 +1,6 @@
 from ollama import chat
 from ollama import ChatResponse
+from ollama import ResponseError
 import os
 import subprocess
 import sys
@@ -7,137 +8,180 @@ import sys
 # Constants
 MODEL = "qwen3.5:9b"
 DIRECTORY = r"C:\SecondBrain"
-visited = set()
+MAX_READ_FILE_COUNT = 3
 
-def is_path_allowed(path):
-    """
-    Helper Function to check if the given path is allowed
-    """
-    # Add relative paths to the directory
-    path = os.path.join(DIRECTORY, path)
-    # Resolves ..
-    path = os.path.abspath(path) 
 
-    if os.path.commonpath([DIRECTORY, path]) == DIRECTORY:
-        return True, path
 
-    return False, f"Invalid Path you are only allowed to work in {DIRECTORY}"
 
-def read_file(path):
-    """
-    Read a txt file based on a given Path
-    Args: path = specifies the path
-    """
-    # Checks if the Path is allowed
-    allowed, path = is_path_allowed(path)
-    if not allowed:
-        return path
-    if path in visited:
-        return "The file was already read and is in the context"
+
+
+
+
+
+
+class BrainAgent:
+    def __init__(self):
+        self.messages = []
+        self.visited = set()
+        self.read_file_count = 0
+
+        # Functions
+        self.tools=[
+            self.read_file, 
+            self.list_directory, 
+            self.search_in_vault,
+        ]
+        self.available_functions = {
+            tool.__name__ : tool for tool in self.tools
+        }
+
+
+    def new_question(self, question):
+        ...
+
+
+    def search_in_vault(self, word):
+        """
+        compares the word with the Theme, Titel, Tags and the whole Text and looks for similarities
+        Args: word = word to look for
+        """
+        path = os.path.join(DIRECTORY, r"_tools\verwandte.py")
+        process = subprocess.run([sys.executable, path, word], capture_output=True, text=True)
+        if not process.stdout:
+            return f"The search gave an Error: {process.stderr}"
+        return process.stdout
+
+    # The Method does not need self thats why its static
+    @staticmethod
+    def is_path_allowed(path):
+        """
+        Helper Function to check if the given path is allowed
+        """
+        # Add relative paths to the directory
+        path = os.path.join(DIRECTORY, path)
+        # Resolves ..
+        path = os.path.abspath(path) 
+
+        if os.path.commonpath([DIRECTORY, path]) == DIRECTORY:
+            return True, path
+
+        return False, f"Invalid Path you are only allowed to work in {DIRECTORY}"
+
+    def read_file(self, path):
+        """
+        Read a txt file based on a given Path
+        Args: path = specifies the path
+        """
+        if self.read_file_count >= MAX_READ_FILE_COUNT:
+            return f"You can only read {MAX_READ_FILE_COUNT} Notes per Question"
     
-    
-    with open(path, encoding="utf-8", mode="r") as f:
-        content = f.read()
-        visited.add(path)
-        return content
-    
-
-def list_directory(path="."):
-    """
-    returns the data of an given directory
-    folders end with /
-    Args: path = specifies the directory
-        if not specified returns the root
-    """
-    # Checks if the Path is allowed
-    allowed, path = is_path_allowed(path)
-    if not allowed:
-        return path
-    dirlist = os.listdir(path=path)
-    newlist = []
-    for item in dirlist:
-        if os.path.isdir(os.path.join(path, item)):
-            newlist.append(item + "/")
-        else:
-            newlist.append(item)
-    return newlist
-
-def search_in_vault(word):
-    """
-    compares the word with the Theme, Titel, Tags and the whole Text and looks for similarities
-    Args: word = word to look for
-    """
-    path = os.path.join(DIRECTORY, r"_tools\verwandte.py")
-    process = subprocess.run([sys.executable, path, word], capture_output=True, text=True)
-    if not process.stdout:
-        return f"The search gave an Error: {process.stderr}"
-    return process.stdout
-
-tools=[read_file, 
-       list_directory, 
-       search_in_vault,
-       ]
-available_functions = {
-  tool.__name__ : tool for tool in tools
-}
-
-
-def main():
-
-    messages=[]
-    # System prompt
-    messages.append({
-        'role' : 'system',
-        'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
-    })
-    while True:
-        question = input("Du: ")
-        if question == "exit":
-            break
+        # Checks if the Path is allowed
+        allowed, path = self.is_path_allowed(path)
+        if not allowed:
+            return path
+        if path in self.visited:
+            return "The file was already read and is in the context"
         
-        messages.append({
-                    'role' : 'user',
-                    'content' : question,
-                })
-        for _ in range(10):
+        
+        with open(path, encoding="utf-8", mode="r") as f:
+            content = f.read()
+            self.visited.add(path)
+            self.read_file_count +=1
+            # Shorten the given text to reduce context
+            if len(content) > 4000:
+                content = content[0:4000]
+                content = f"The file was to long and shortened: {content}"
+                
+    
             
-            # Sending the Request to the Model
-            response = chat(
-                model=MODEL,
-                messages=messages,
-                tools=tools,
-                think=True,
-            )
-
-            # Adding the Response of the Model to the Context
-            messages.append(response.message)
-            print("Thinking: ", response.message.thinking)
-            print("Content: ", response.message.content)
-            
-            
-
-            # Check if there is a tool call
-            if response.message.tool_calls:
-                # process each tool call
-                for call in response.message.tool_calls:
-                    # execute tool call
-                    if call.function.name in available_functions:
-                        print(f"Calling {call.function.name} with arguments {call.function.arguments}")
-                        try: 
-                            result = available_functions[call.function.name](**call.function.arguments)
-                        except Exception as e:
-                            result = str(e)
-                        print(f"Result: {result}")
-
-                        messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
-                    else:
-                        messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(available_functions.keys())})
+            return content
+        
+    def list_directory(self, path="."):
+        """
+        returns the data of an given directory
+        folders end with /
+        Args: path = specifies the directory
+            if not specified returns the root
+        """
+        # Checks if the Path is allowed
+        allowed, path = self.is_path_allowed(path)
+        if not allowed:
+            return path
+        dirlist = os.listdir(path=path)
+        newlist = []
+        for item in dirlist:
+            if os.path.isdir(os.path.join(path, item)):
+                newlist.append(item + "/")
             else:
+                newlist.append(item)
+        return newlist
+
+    def run(self):
+        self.messages.append({
+            'role' : 'system',
+            'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
+        })
+
+        while True:
+            question = input("Du: ")
+            if question == "exit":
                 break
-        else:
-            print("Stopped after 10 Steps")
+
+            self.read_file_count = 0
+            
+            self.messages.append({
+                        'role' : 'user',
+                        'content' : question,
+                    })
+            for _ in range(10):
+                
+                # Sending the Request to the Model
+                try:
+                    response = chat(
+                        model=MODEL,
+                        messages=self.messages,
+                        tools=self.tools,
+                        think=True,
+                    )
+                except ResponseError as e:
+                    print(f"Response Error: {e}")
+                    break
+
+                print(f"This Response used {response.prompt_eval_count} Tokens")
+                # Adding the Response of the Model to the Context
+                self.messages.append({'role' : response.message.role,
+                                'content' : response.message.content,
+                                'tool_calls' : response.message.tool_calls
+                                })
+                print("Thinking: ", response.message.thinking)
+                print("Content: ", response.message.content)
+                
+                
+
+                # Check if there is a tool call
+                if response.message.tool_calls:
+                    # process each tool call
+                    for call in response.message.tool_calls:
+                        # execute tool call
+                        if call.function.name in self.available_functions:
+                            print(f"Calling {call.function.name} with arguments {call.function.arguments}")
+                            try: 
+                                result = self.available_functions[call.function.name](**call.function.arguments)
+                            except Exception as e:
+                                result = str(e)
+                            print(f"Result: {result}")
+
+                            self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
+                        else:
+                            self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(self.available_functions.keys())})
+                else:
+                    break
+            else:
+                print("Stopped after 10 Steps")
+
+
 if __name__ == "__main__":
-    main()
+    BrainAgent().run()
 
 # LEARNINGS
 # Ich muss die alte Nachricht mit an die neue anfrage Hängen damit das Model den Kontext Kennt
@@ -145,3 +189,6 @@ if __name__ == "__main__":
 # Ich hänge auch das thinking an dadurch wird der context deutlich schneller voll
 # Man muss die Ki immer auch begrenzen das sie nur gewollte sachen macht
 # A detailed error is important that the ai can correct it self
+# I discovered context rot after the ai read those many charackters it forgot what it was talking about and switched the topic
+# To Fix that I reduced the read file to maximum 3 files and removed the thinking from the context
+# To reduce the amount of global variables changed the brain agent into a class
