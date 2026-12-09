@@ -35,9 +35,88 @@ class BrainAgent:
             tool.__name__ : tool for tool in self.tools
         }
 
+        # System Prompt
+        self.messages.append({
+            'role' : 'system',
+            'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
+        })
 
-    def new_question(self, question):
-        ...
+
+    def new_question(self, question, logging=False):
+        question_result = {'tokens' : 0,
+                    'calls': 0,
+                    'read' : [],
+                    'answer_readable' : False
+                    }
+
+        self.read_file_count = 0
+        visited_before = set(self.visited)
+        self.messages.append({
+                    'role' : 'user',
+                    'content' : question,
+                })
+        for _ in range(10):
+            
+            # Sending the Request to the Model
+            try:
+                response = chat(
+                    model=MODEL,
+                    messages=self.messages,
+                    tools=self.tools,
+                    think=True,
+                )
+                
+            except ResponseError as e:
+                if logging:
+                    print(f"Response Error: {e}")
+                break
+
+            question_result["tokens"] = response.prompt_eval_count
+            if logging:
+                print(f"This Response used {response.prompt_eval_count} Tokens")
+
+            
+            # Adding the Response of the Model to the Context
+            self.messages.append({'role' : response.message.role,
+                                'content' : response.message.content,
+                                'tool_calls' : response.message.tool_calls
+                                })
+            if logging:
+                print("Thinking: ", response.message.thinking)
+                print("Content: ", response.message.content)
+            
+            
+
+
+            # Check if there is a tool call
+            if response.message.tool_calls:
+                # process each tool call
+                for call in response.message.tool_calls:
+                    # execute tool call
+                    if call.function.name in self.available_functions:
+                        question_result['calls'] += 1
+                        if logging:
+                            print(f"Calling {call.function.name} with arguments {call.function.arguments}")
+                        try: 
+                            result = self.available_functions[call.function.name](**call.function.arguments)     
+                        except Exception as e:
+                            result = str(e)
+                        if logging:
+                            print(f"Result: {result}")
+
+                        self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
+                    else:
+                        self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(self.available_functions.keys())})
+            else:
+                question_result['answer_readable'] = bool(response.message.content)
+                break
+        else:
+            if logging:
+                print("Stopped after 10 Steps")
+
+        
+        question_result['read'] = list(self.visited - visited_before)
+        return question_result
 
 
     def search_in_vault(self, word):
@@ -117,71 +196,17 @@ class BrainAgent:
         return newlist
 
     def run(self):
-        self.messages.append({
-            'role' : 'system',
-            'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
-        })
-
         while True:
             question = input("Du: ")
-            if question == "exit":
-                break
+            if question.strip().lower() == "exit":
+                return
+            self.new_question(question)
 
-            self.read_file_count = 0
-            
-            self.messages.append({
-                        'role' : 'user',
-                        'content' : question,
-                    })
-            for _ in range(10):
-                
-                # Sending the Request to the Model
-                try:
-                    response = chat(
-                        model=MODEL,
-                        messages=self.messages,
-                        tools=self.tools,
-                        think=True,
-                    )
-                except ResponseError as e:
-                    print(f"Response Error: {e}")
-                    break
-
-                print(f"This Response used {response.prompt_eval_count} Tokens")
-                # Adding the Response of the Model to the Context
-                self.messages.append({'role' : response.message.role,
-                                'content' : response.message.content,
-                                'tool_calls' : response.message.tool_calls
-                                })
-                print("Thinking: ", response.message.thinking)
-                print("Content: ", response.message.content)
-                
-                
-
-                # Check if there is a tool call
-                if response.message.tool_calls:
-                    # process each tool call
-                    for call in response.message.tool_calls:
-                        # execute tool call
-                        if call.function.name in self.available_functions:
-                            print(f"Calling {call.function.name} with arguments {call.function.arguments}")
-                            try: 
-                                result = self.available_functions[call.function.name](**call.function.arguments)
-                            except Exception as e:
-                                result = str(e)
-                            print(f"Result: {result}")
-
-                            self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content': str(result)})
-                        else:
-                            self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(self.available_functions.keys())})
-                else:
-                    break
-            else:
-                print("Stopped after 10 Steps")
 
 
 if __name__ == "__main__":
-    BrainAgent().run()
+    agent = BrainAgent()
+    print(agent.new_question("Was steht in meinem Brain zu Evals?", logging=True))
 
 # LEARNINGS
 # Ich muss die alte Nachricht mit an die neue anfrage Hängen damit das Model den Kontext Kennt
