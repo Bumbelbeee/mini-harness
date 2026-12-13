@@ -25,14 +25,17 @@ def eval_agent(target):
     responses = []
     for _ in range(QUESTION_COUNT):
         agent = BrainAgent()
-        responses.append(agent.new_question(QUESTION))
+        responses.append(agent.new_question(QUESTION, logging=True))
 
-    print("| Lauf | Aufrufe | Ziel gelesen | Antwort sichtbar | Tokens |")
-    print("|---|---|---|---|---|")
+    print("| Lauf | Aufrufe | Ziel gelesen | Done Reason | Eval Count | Antwort sichtbar | Tokens | Answer |")
+    print("|------|---------|--------------|-------------|------------|------------------|--------|--------|")
     for number, response in enumerate(responses, start=1):
         readable = "ja" if response['answer_readable'] else "nein"
+        done_reason = response['done_reason']
+        eval_count = response['eval_count']
+        Answer_in_thinking = response['content_into_thinking_fixed']
         target_in = "ja" if target in response['read'] else "nein"
-        print(f"| {number} | {response['calls']} | {target_in} | {readable} | {response['tokens']} |")
+        print(f"| {number} | {response['calls']} | {target_in} | {done_reason} | {eval_count} | {readable} | {response['tokens']} | {Answer_in_thinking} |")
 
 if __name__ == "__main__":
     path = find_target(TARGET_QUERY)

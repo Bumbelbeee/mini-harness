@@ -46,8 +46,11 @@ class BrainAgent:
         question_result = {'tokens' : 0,
                     'calls': 0,
                     'read' : [],
-                    'answer_readable' : False
-                    }
+                    'answer_readable' : False,
+                    'eval_count' : 0,
+                    'done_reason' : "",
+                    'content_into_thinking_fixed' : "Normal Answer",
+                    }   
 
         self.read_file_count = 0
         visited_before = set(self.visited)
@@ -71,16 +74,32 @@ class BrainAgent:
                     print(f"Response Error: {e}")
                 break
 
-            question_result["tokens"] = response.prompt_eval_count
-            if logging:
-                print(f"This Response used {response.prompt_eval_count} Tokens")
-
-            
             # Adding the Response of the Model to the Context
             self.messages.append({'role' : response.message.role,
                                 'content' : response.message.content,
                                 'tool_calls' : response.message.tool_calls
                                 })
+
+            # Check if the response is only in thinking
+            if not response.message.content and not response.message.tool_calls:
+                question_result['content_into_thinking_fixed'] = "Empty Answer but fixed"
+                self.messages.append({
+                    'role' : 'system',
+                    'content' : "Your Response content was empty.",
+                })
+                response = chat(
+                    model=MODEL,
+                    messages=self.messages,
+                    tools=self.tools,
+                    think=True,
+                )
+            
+            question_result["tokens"] = response.prompt_eval_count
+            if logging:
+                print(f"This Response used {response.prompt_eval_count} Tokens")
+
+            
+            
             if logging:
                 print("Thinking: ", response.message.thinking)
                 print("Content: ", response.message.content)
@@ -108,7 +127,11 @@ class BrainAgent:
                     else:
                         self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(self.available_functions.keys())})
             else:
+                if not response.message.content:
+                    question_result['content_into_thinking_fixed'] = "Empty Answer"
+                question_result['eval_count'] = response.eval_count
                 question_result['answer_readable'] = bool(response.message.content)
+                question_result['done_reason'] = response.done_reason
                 break
         else:
             if logging:
@@ -152,7 +175,7 @@ class BrainAgent:
         Args: path = specifies the path
         """
         if self.read_file_count >= MAX_READ_FILE_COUNT:
-            return f"You can only read {MAX_READ_FILE_COUNT} Notes per Question"
+            return f"You can only read {MAX_READ_FILE_COUNT} Notes per Question. You need to answer the user now based on your acquired information."
     
         # Checks if the Path is allowed
         allowed, path = self.is_path_allowed(path)
@@ -217,3 +240,5 @@ if __name__ == "__main__":
 # I discovered context rot after the ai read those many charackters it forgot what it was talking about and switched the topic
 # To Fix that I reduced the read file to maximum 3 files and removed the thinking from the context
 # To reduce the amount of global variables changed the brain agent into a class
+# A model sometimes writes its content into the thinking instead of the content
+# To fix the bug that the response content is only in thinking I checked that edge case and send a message to the model
