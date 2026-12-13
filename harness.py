@@ -24,6 +24,7 @@ class BrainAgent:
         self.messages = []
         self.visited = set()
         self.read_file_count = 0
+        self.missing_path_count = 0
 
         # Functions
         self.tools=[
@@ -49,10 +50,12 @@ class BrainAgent:
                     'answer_readable' : False,
                     'eval_count' : 0,
                     'done_reason' : "",
-                    'content_into_thinking_fixed' : "Normal Answer",
+                    'nudged' : False,
+                    'missing_paths' : 0,
                     }   
 
         self.read_file_count = 0
+        self.missing_path_count = 0
         visited_before = set(self.visited)
         self.messages.append({
                     'role' : 'user',
@@ -82,7 +85,7 @@ class BrainAgent:
 
             # Check if the response is only in thinking
             if not response.message.content and not response.message.tool_calls:
-                question_result['content_into_thinking_fixed'] = "Empty Answer but fixed"
+                question_result['nudged'] = True
                 self.messages.append({
                     'role' : 'system',
                     'content' : "Your Response content was empty.",
@@ -127,8 +130,6 @@ class BrainAgent:
                     else:
                         self.messages.append({'role': 'tool', 'tool_name': call.function.name, 'content' : f"The given function {call.function.name} is Unknown available functions: " + ", ".join(self.available_functions.keys())})
             else:
-                if not response.message.content:
-                    question_result['content_into_thinking_fixed'] = "Empty Answer"
                 question_result['eval_count'] = response.eval_count
                 question_result['answer_readable'] = bool(response.message.content)
                 question_result['done_reason'] = response.done_reason
@@ -139,6 +140,7 @@ class BrainAgent:
 
         
         question_result['read'] = list(self.visited - visited_before)
+        question_result['missing_paths'] = self.missing_path_count
         return question_result
 
 
@@ -174,15 +176,18 @@ class BrainAgent:
         Read a txt file based on a given Path
         Args: path = specifies the path
         """
-        if self.read_file_count >= MAX_READ_FILE_COUNT:
-            return f"You can only read {MAX_READ_FILE_COUNT} Notes per Question. You need to answer the user now based on your acquired information."
-    
         # Checks if the Path is allowed
         allowed, path = self.is_path_allowed(path)
         if not allowed:
             return path
+        # Checked before the limit, otherwise an invented path is hidden behind the limit message
+        if not os.path.isfile(path):
+            self.missing_path_count += 1
+            return f"The file {path} does not exist. Only use paths from the search results."
         if path in self.visited:
             return "The file was already read and is in the context"
+        if self.read_file_count >= MAX_READ_FILE_COUNT:
+            return f"You can only read {MAX_READ_FILE_COUNT} Notes per Question. You need to answer the user now based on your acquired information."
         
         
         with open(path, encoding="utf-8", mode="r") as f:
