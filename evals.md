@@ -143,7 +143,7 @@ Unterschiede sind Hinweise, keine statistisch gesicherten Ergebnisse.
 
 Änderung 1 kann das Verhalten verändern (andere Fehlermeldung für den Agenten), 2 und 3 nur die Messung.
 
-**Stand:** Commit nachtragen.
+**Stand:** 1b97f08.
 
 | Lauf | Aufrufe | Ziel gelesen | Antwort sichtbar | Nachgehakt | Erfundene Pfade | Done Reason | Eval Count | Tokens |
 |---|---|---|---|---|---|---|---|---|
