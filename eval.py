@@ -26,7 +26,7 @@ def find_target(target):
 def eval_agent(target):
     responses = []
     for _ in range(QUESTION_COUNT):
-        agent = BrainAgent()
+        agent = BrainAgent(user_available=False)
         responses.append(agent.new_question(QUESTION, logging=True))
 
     rows = []

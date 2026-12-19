@@ -20,17 +20,18 @@ MAX_READ_FILE_COUNT = 3
 
 
 class BrainAgent:
-    def __init__(self):
+    def __init__(self, user_available=True):
         self.messages = []
         self.visited = set()
         self.read_file_count = 0
         self.missing_path_count = 0
-
+        self.user_available = user_available
         # Functions
         self.tools=[
             self.read_file, 
             self.list_directory, 
             self.search_in_vault,
+            self.write_note,
         ]
         self.available_functions = {
             tool.__name__ : tool for tool in self.tools
@@ -39,12 +40,13 @@ class BrainAgent:
         # System Prompt
         self.messages.append({
             'role' : 'system',
-            'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file'
+            'content' : f'You are working in Mikes Second Brain under {DIRECTORY}. You need to answer the user in German. First use the tool search_in_vault to find similar files and then read those files with read_file. If the user wants you to write a file you can write it with write_note.'
         })
 
 
     def new_question(self, question, logging=False):
         question_result = {'tokens' : 0,
+                    'answer' : "",
                     'calls': 0,
                     'read' : [],
                     'answer_readable' : False,
@@ -90,12 +92,22 @@ class BrainAgent:
                     'role' : 'system',
                     'content' : "Your Response content was empty.",
                 })
-                response = chat(
-                    model=MODEL,
-                    messages=self.messages,
-                    tools=self.tools,
-                    think=True,
-                )
+                try:
+                    response = chat(
+                        model=MODEL,
+                        messages=self.messages,
+                        tools=self.tools,
+                        think=True,
+                    )
+                    self.messages.append({
+                        'role' : response.message.role,
+                        'content' : response.message.content,
+                        'tool_calls' : response.message.tool_calls
+                    })
+                except ResponseError as e:
+                    if logging:
+                        print(f"Response Error: {e}")
+                    break
             
             question_result["tokens"] = response.prompt_eval_count
             if logging:
@@ -133,6 +145,7 @@ class BrainAgent:
                 question_result['eval_count'] = response.eval_count
                 question_result['answer_readable'] = bool(response.message.content)
                 question_result['done_reason'] = response.done_reason
+                question_result['answer'] = response.message.content
                 break
         else:
             if logging:
@@ -170,6 +183,17 @@ class BrainAgent:
             return True, path
 
         return False, f"Invalid Path you are only allowed to work in {DIRECTORY}"
+    
+    @staticmethod
+    def is_path_in_inbox(path):
+        """
+        Helper Function to check if the given path is in the inbox
+        """
+        inbox_path = os.path.join(DIRECTORY, r"00-Inbox")
+        if os.path.commonpath([inbox_path, path]) == inbox_path:
+            return True, path
+        
+        return False, f"Invalid Path you are only allowed to work in {inbox_path}"
 
     def read_file(self, path):
         """
@@ -202,7 +226,34 @@ class BrainAgent:
     
             
             return content
+
+    def write_note(self, path, content):
+        """
+        Writes a new file based on a given path and a content it is only allowed to write into the inbox folder
+        Args: path = specifies the path it needs to be a .md file
+        content = specifies the content of the new file
+        """
+        if not self.user_available:
+            return "The User is not available and cannot grant you the permission to write a file. Do not try again, answer the user directly"
+        allowed, path = self.is_path_allowed(path)
+        if not allowed:
+            return path
+        allowed, path = self.is_path_in_inbox(path)
+        if not allowed:
+            return path
+        if os.path.exists(path):
+            return "The file already exists. Give the user the Information that the file already exists."
+        if not path.endswith(".md"):
+            return "The file you want to create does not end with .md but it needs to end with .md"
+        user_allowance = input(f"The Model wants to write a file to {path} with content \n {content}. \n Do you allow it? [j/n]")
+        if user_allowance != "j":
+            return "The user didnt allow to write the file. Just write the user what you wanted to write in the file"
+        with open(path, "x", encoding="utf-8", ) as f:
+            f.write(content)
+        return f"Successfully wrote the file {path}"
         
+        
+    
     def list_directory(self, path="."):
         """
         returns the data of an given directory
@@ -228,13 +279,18 @@ class BrainAgent:
             question = input("Du: ")
             if question.strip().lower() == "exit":
                 return
-            self.new_question(question)
+            response = self.new_question(question)
+            if response['answer']:
+                print(response['answer'])
+            else:
+                print("Empty Response")
+
 
 
 
 if __name__ == "__main__":
     agent = BrainAgent()
-    print(agent.new_question("Was steht in meinem Brain zu Evals?", logging=True))
+    agent.run()
 
 # LEARNINGS
 # Ich muss die alte Nachricht mit an die neue anfrage Hängen damit das Model den Kontext Kennt
@@ -247,3 +303,4 @@ if __name__ == "__main__":
 # To reduce the amount of global variables changed the brain agent into a class
 # A model sometimes writes its content into the thinking instead of the content
 # To fix the bug that the response content is only in thinking I checked that edge case and send a message to the model
+# Instead of just tell the model that there is an Error you need to say to him whats the solution and what he can do in the error message
