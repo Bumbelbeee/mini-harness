@@ -166,7 +166,12 @@ class BrainAgent:
         Args: word = word to look for
         """
         path = os.path.join(DIRECTORY, r"_tools\verwandte.py")
-        process = subprocess.run([sys.executable, path, word], capture_output=True, text=True)
+        process = subprocess.run(
+            [sys.executable, path, word],
+            capture_output=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        )
         if not process.stdout:
             return f"The search gave an Error: {process.stderr}"
         return process.stdout
