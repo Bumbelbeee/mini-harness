@@ -7,7 +7,7 @@ import statistics
 
 QUESTION = "Was steht in meinem Brain zu Evals?"
 TARGET_QUERY ="Evals"
-QUESTION_COUNT = 5
+QUESTION_COUNT = 10
 COLUMNS = ["Lauf", "Aufrufe", "Ziel gelesen", "Antwort sichtbar", "Nachgehakt", "Erfundene Pfade", "Done Reason", "Eval Count", "Tokens"]
 
 def find_target(target):

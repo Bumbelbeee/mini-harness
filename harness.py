@@ -9,7 +9,7 @@ import sys
 MODEL = "qwen3.5:9b"
 DIRECTORY = r"C:\SecondBrain"
 MAX_READ_FILE_COUNT = 3
-
+CONTEXT_SIZE = 8192
 
 
 
@@ -72,6 +72,8 @@ class BrainAgent:
                     messages=self.messages,
                     tools=self.tools,
                     think=True,
+                    options={"num_ctx": CONTEXT_SIZE}
+
                 )
                 
             except ResponseError as e:
@@ -98,6 +100,7 @@ class BrainAgent:
                         messages=self.messages,
                         tools=self.tools,
                         think=True,
+                        options={"num_ctx": 8192}
                     )
                     self.messages.append({
                         'role' : response.message.role,
