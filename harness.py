@@ -100,7 +100,7 @@ class BrainAgent:
                         messages=self.messages,
                         tools=self.tools,
                         think=True,
-                        options={"num_ctx": 8192}
+                        options={"num_ctx": CONTEXT_SIZE}
                     )
                     self.messages.append({
                         'role' : response.message.role,
